@@ -1,5 +1,3 @@
-print("Hello World")
-
 import kagglehub
 import os
 import numpy as np
@@ -9,6 +7,9 @@ import librosa.display
 import IPython.display as ipd
 from pathlib import Path
 import pandas as pd
+from sklearn.preprocessing import LabelEncoder
+from sklearn.model_selection import train_test_split
+import torch
 
 
 # Download latest version of KaggleHub and Librosa
@@ -58,6 +59,8 @@ print(df.head())
 mel_spectrograms = []
 labels = []
 
+TARGET_WIDTH = 1292
+
 # loop through df
 for _, row in df.iterrows():
 
@@ -65,18 +68,36 @@ for _, row in df.iterrows():
     try:
         y, sr = librosa.load(row["full_path"], sr=None)
 
-        # Remove leading/trailing silence
-        y, trim_index = librosa.effects.trim(y, top_db=30)
-
+        # normalize volume
         peak = np.abs(y).max()
         if peak > 0:
             y = y / peak * 0.99
 
+        # trim any dead space
+        y, trim_index = librosa.effects.trim(y, top_db=30)
+
+        # create spectograms
         # can adjust n_mels for more detail
         mel = librosa.feature.melspectrogram(y=y, sr=sr, n_mels = 128)
 
+        # normalize spectogram values
+        mel_db = librosa.power_to_db(mel)
+
+        # ensure all arrays have the exact same width
+        if mel_db.shape[1] > TARGET_WIDTH:
+            mel_db = mel_db[:, :TARGET_WIDTH]
+
+        elif mel_db.shape[1] < TARGET_WIDTH:
+            padding = TARGET_WIDTH - mel_db.shape[1]
+            mel_db = np.pad(
+                mel_db, 
+                pad_width= ((0, 0), (0, padding)), 
+                mode= 'constant', 
+                constant_values= mel_db.min()
+            )
+            
         # append spectograms and labels to lists
-        mel_spectrograms.append(mel)
+        mel_spectrograms.append(mel_db)
         labels.append(row["class"])
 
     # print filenames that don't load
@@ -85,3 +106,45 @@ for _, row in df.iterrows():
 
 print(mel_spectrograms[0])
 print(labels[0])
+
+# create arrays
+mel_spec_array = np.array(mel_spectrograms)
+labels_array = np.array(labels)
+
+# encode labels as integers
+encoder = LabelEncoder()
+int_labels_array = encoder.fit_transform(labels_array)
+print(int_labels_array)
+
+# split into training and testing
+X = mel_spec_array
+y = int_labels_array
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+# convert to pytorch tensors
+
+#spectograms should be floats
+X_train_tensor = torch.tensor(X_train, dtype=torch.float32)
+X_test_tensor = torch.tensor(X_test, dtype=torch.float32)
+
+# ids should be integers (torch.long)
+y_train_tensor = torch.tensor(y_train, dtype=torch.long)
+y_test_tensor = torch.tensor(y_test, dtype=torch.long)
+
+# check to make sure everything is correct
+print(X_train_tensor.shape)
+print(y_train_tensor.shape)
+
+print(X_train_tensor.dtype)
+print(y_train_tensor.dtype)
+
+# transpose time frames and mel values (for transformer, each time frame is a token w/ 128 mel values)
+# we need format (batch, time frame, mel values)
+X_train_tensor = X_train_tensor.transpose(1, 2)
