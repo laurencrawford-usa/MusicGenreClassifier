@@ -10,11 +10,14 @@ import pandas as pd
 from sklearn.preprocessing import LabelEncoder
 from sklearn.model_selection import train_test_split
 import torch
-
+from torch.utils.data import DataLoader, TensorDataset
 
 # Download latest version of KaggleHub and Librosa
 #!pip install --upgrade kagglehub
 #!pip install librosa
+
+#classifier constants
+BATCH_SIZE = 32
 
 # Download Dataset
 path = kagglehub.dataset_download("andradaolteanu/gtzan-dataset-music-genre-classification")
@@ -131,20 +134,43 @@ X_train, X_test, y_train, y_test = train_test_split(
 # convert to pytorch tensors
 
 #spectograms should be floats
-X_train_tensor = torch.tensor(X_train, dtype=torch.float32)
-X_test_tensor = torch.tensor(X_test, dtype=torch.float32)
+X_train = torch.tensor(X_train, dtype=torch.float32)
+X_test = torch.tensor(X_test, dtype=torch.float32)
 
 # ids should be integers (torch.long)
-y_train_tensor = torch.tensor(y_train, dtype=torch.long)
-y_test_tensor = torch.tensor(y_test, dtype=torch.long)
+y_train = torch.tensor(y_train, dtype=torch.long)
+y_test = torch.tensor(y_test, dtype=torch.long)
 
 # check to make sure everything is correct
-print(X_train_tensor.shape)
-print(y_train_tensor.shape)
+print(X_train.shape)
+print(y_train.shape)
 
-print(X_train_tensor.dtype)
-print(y_train_tensor.dtype)
+print(X_train.dtype)
+print(y_train.dtype)
 
-# transpose time frames and mel values (for transformer, each time frame is a token w/ 128 mel values)
+print(X_test.shape)
+print(y_test.shape)
+
+print(X_test.dtype)
+print(y_test.dtype)
+
+train_dataset = TensorDataset(X_train, y_train)
+test_dataset = TensorDataset(X_test, y_test)
+
+train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
+test_loader = DataLoader(test_dataset, batch_size=BATCH_SIZE, shuffle=False)
+
+# Quick sanity checks so you can see shapes/sizes before modeling.
+print("Train size:", len(train_dataset))
+print("Test size:", len(test_dataset))
+
+x_batch, y_batch = next(iter(train_loader))
+print("Batch shapes:", x_batch.shape, y_batch.shape)
+
+
+
+
+
+# for transformer, transpose time frames and mel values (for transformer, each time frame is a token w/ 128 mel values)
 # we need format (batch, time frame, mel values)
-X_train_tensor = X_train_tensor.transpose(1, 2)
+# X_train_tensor = X_train_tensor.transpose(1, 2)
